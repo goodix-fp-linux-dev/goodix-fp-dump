@@ -2,7 +2,6 @@ import random
 import re
 import socket
 import struct
-import subprocess
 
 import crcmod
 
@@ -106,12 +105,7 @@ def update_firmware(device: goodix.Device):
 
 
 def run_driver(device: goodix.Device):
-    tls_server = subprocess.Popen([
-        "openssl", "s_server", "-nocert", "-psk",
-        PSK.hex(), "-port", "4433", "-quiet"
-    ],
-                                  stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT)
+    tls_server = tool.LoopbackPskServer(PSK)
 
     try:
         success, number = device.reset(True, False, 20)
@@ -265,7 +259,7 @@ def run_driver(device: goodix.Device):
             raise ValueError("Failed to set powerdown scan frequency")
 
         tls_client = socket.socket()
-        tls_client.connect(("localhost", 4433))
+        tls_client.connect(("127.0.0.1", tls_server.port))
 
         try:
             tool.connect_device(device, tls_client)
@@ -291,7 +285,7 @@ def run_driver(device: goodix.Device):
                                      goodix.FLAGS_TRANSPORT_LAYER_SECURITY))
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(10573)[8:-5]),
+                tool.decode_image(tls_server.read(10573)[8:-5]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear.pgm")
 
             device.mcu_switch_to_fdt_mode(
@@ -309,13 +303,13 @@ def run_driver(device: goodix.Device):
                                      goodix.FLAGS_TRANSPORT_LAYER_SECURITY))
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(10573)[8:-5]),
+                tool.decode_image(tls_server.read(10573)[8:-5]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "fingerprint.pgm")
 
         finally:
             tls_client.close()
     finally:
-        tls_server.terminate()
+        tls_server.close()
 
 
 def main(product: int):
