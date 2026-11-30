@@ -4,7 +4,6 @@ import random
 import re
 import socket
 import struct
-import subprocess
 from time import sleep
 
 import crcmod
@@ -116,12 +115,7 @@ def update_firmware(device: goodix.Device):
     device.disconnect()
 
 def run_driver(device: goodix.Device):
-    tls_server = subprocess.Popen([
-        "openssl", "s_server", "-nocert", "-psk",
-        PSK.hex(), "-port", "4433", "-quiet"
-    ],
-    stdout=subprocess.PIPE,
-    stderr=subprocess.STDOUT)
+    tls_server = tool.LoopbackPskServer(PSK)
 
     try:
         if not device.reset(True, False, 20)[0]:
@@ -136,7 +130,7 @@ def run_driver(device: goodix.Device):
         device.pov_image_check()
 
         tls_client = socket.socket()
-        tls_client.connect(("localhost", 4433))
+        tls_client.connect(("127.0.0.1", tls_server.port))
 
         try:
             tool.connect_device(device, tls_client)
@@ -160,15 +154,11 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:]
             )
 
-            tls_server.stdout.flush()
-
-            clear_0_image = tool.decode_image(tls_server.stdout.read(7684)[:-4])
+            clear_0_image = tool.decode_image(tls_server.read(7684)[:-4])
             tool.write_pgm(
                 clear_0_image,
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-0.pgm"
             )
-
-            tls_server.stdout.flush()
 
             device.mcu_switch_to_fdt_mode(
                 bytes.fromhex("0d018b0084008c0088008096809180928085808c8086"),
@@ -185,15 +175,11 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:]
             )
 
-            tls_server.stdout.flush()
-
-            clear_1_image = tool.decode_image(tls_server.stdout.read(7684)[:-4])
+            clear_1_image = tool.decode_image(tls_server.read(7684)[:-4])
             tool.write_pgm(
                 clear_1_image,
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-1.pgm"
             )
-
-            tls_server.stdout.flush()
 
             # Reset scanner
             device.mcu_switch_to_fdt_mode(
@@ -225,24 +211,19 @@ def run_driver(device: goodix.Device):
                 True
             )
 
-            tls_server.stdout.flush()
-
             tls_client.sendall(
                 device.mcu_get_image(
                     bytes.fromhex("01008b0084008c008800"),
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:]
             )
 
-            tls_server.stdout.flush()
             sleep(0.1)
 
-            fingerprint_image = tool.decode_image(tls_server.stdout.read(7684)[:-4])
+            fingerprint_image = tool.decode_image(tls_server.read(7684)[:-4])
             tool.write_pgm(
                 fingerprint_image,
                 SENSOR_WIDTH, SENSOR_HEIGHT, "fingerprint-0.pgm"
             )
-
-            tls_server.stdout.flush()
 
             # Finger scanned, reset sensor
             device.mcu_switch_to_fdt_mode(
@@ -273,7 +254,7 @@ def run_driver(device: goodix.Device):
         finally:
             tls_client.close()
     finally:
-        tls_server.terminate()
+        tls_server.close()
 
 
 def main(product: int):

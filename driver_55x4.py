@@ -4,7 +4,6 @@ import random
 import re
 import socket
 import struct
-import subprocess
 
 import crcmod
 
@@ -115,12 +114,7 @@ def update_firmware(device: goodix.Device):
 
 
 def run_driver(device: goodix.Device):
-    tls_server = subprocess.Popen([
-        "openssl", "s_server", "-nocert", "-psk",
-        PSK.hex(), "-port", "4433", "-quiet"
-    ],
-                                  stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT)
+    tls_server = tool.LoopbackPskServer(PSK)
 
     try:
         if not device.reset(True, False, 20)[0]:
@@ -132,7 +126,7 @@ def run_driver(device: goodix.Device):
         # OTP: 0867860a12cc02faa65d2b4b0204e20cc20c9664087bf80706000000c02d431d
 
         tls_client = socket.socket()
-        tls_client.connect(("localhost", 4433))
+        tls_client.connect(("127.0.0.1", tls_server.port))
 
         try:
             tool.connect_device(device, tls_client)
@@ -152,7 +146,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(14260)[:-4]),
+                tool.decode_image(tls_server.read(14260)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-0.pgm")
 
             device.mcu_switch_to_fdt_mode(
@@ -171,7 +165,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(14260)[:-4]),
+                tool.decode_image(tls_server.read(14260)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-1.pgm")
 
             device.mcu_switch_to_fdt_mode(
@@ -197,13 +191,13 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(14260)[:-4]),
+                tool.decode_image(tls_server.read(14260)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "fingerprint.pgm")
 
         finally:
             tls_client.close()
     finally:
-        tls_server.terminate()
+        tls_server.close()
 
 
 def main(product: int):

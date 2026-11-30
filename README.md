@@ -13,7 +13,7 @@ Because of this, programs execution might be disabled in the future.
 So please think carefully before running this or creating an issue.
 
 ``` sh
-python --version # Must be Python 3.10 or newer
+python --version # Must be Python 3.13 or newer
 git clone --recurse-submodules https://github.com/goodix-fp-linux-dev/goodix-fp-dump.git
 cd goodix-fp-dump
 python -m venv .venv

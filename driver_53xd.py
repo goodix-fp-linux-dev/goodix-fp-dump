@@ -4,7 +4,6 @@ import random
 import re
 import socket
 import struct
-import subprocess
 
 import goodix
 import protocol
@@ -110,12 +109,7 @@ def update_firmware(device: goodix.Device):
 
 
 def run_driver(device: goodix.Device):
-    tls_server = subprocess.Popen([
-        "openssl", "s_server", "-nocert", "-psk",
-        PSK.hex(), "-port", "4433", "-quiet"
-    ],
-                                  stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT)
+    tls_server = tool.LoopbackPskServer(PSK)
 
     try:
         if not device.reset(True, False, 20)[0]:
@@ -128,7 +122,7 @@ def run_driver(device: goodix.Device):
         #      e7280400980052f0072228249fa5a10000000000000000000000000009ff0000
 
         tls_client = socket.socket()
-        tls_client.connect(("localhost", 4433))
+        tls_client.connect(("127.0.0.1", tls_server.port))
 
         try:
             tool.connect_device(device, tls_client)
@@ -155,7 +149,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(7684)[:-4]),
+                tool.decode_image(tls_server.read(7684)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-0.pgm")
 
             device.write_sensor_register(0x022c, b"\x0a\x02")
@@ -168,7 +162,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(7684)[:-4]),
+                tool.decode_image(tls_server.read(7684)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-1.pgm")
 
             device.write_sensor_register(0x022c, b"\x0a\x02")
@@ -181,7 +175,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(7684)[:-4]),
+                tool.decode_image(tls_server.read(7684)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-2.pgm")
 
             device.write_sensor_register(0x022c, b"\x0a\x02")
@@ -205,7 +199,7 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(7684)[:-4]),
+                tool.decode_image(tls_server.read(7684)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "clear-3.pgm")
 
             device.write_sensor_register(0x022c, b"\x0a\x02")
@@ -259,13 +253,13 @@ def run_driver(device: goodix.Device):
                     goodix.FLAGS_TRANSPORT_LAYER_SECURITY_DATA)[9:])
 
             tool.write_pgm(
-                tool.decode_image(tls_server.stdout.read(7684)[:-4]),
+                tool.decode_image(tls_server.read(7684)[:-4]),
                 SENSOR_WIDTH, SENSOR_HEIGHT, "fingerprint.pgm")
 
         finally:
             tls_client.close()
     finally:
-        tls_server.terminate()
+        tls_server.close()
 
 
 def main(product: int):
